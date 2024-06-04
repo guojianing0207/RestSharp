@@ -12,16 +12,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-using System.Net;
 using System.Net.Http.Headers;
-using RestSharp.Authenticators;
-using RestSharp.Extensions;
-using RestSharp.Interceptors;
+using System.Text;
+using System.Web;
 
 // ReSharper disable ReplaceSubstringWithRangeIndexer
 // ReSharper disable UnusedAutoPropertyAccessor.Global
 
 namespace RestSharp;
+
+using Authenticators;
+using Extensions;
+using Interceptors;
 
 /// <summary>
 /// Container for data used to make requests
@@ -39,35 +41,30 @@ public class RestRequest {
     /// Constructor for a rest request to a relative resource URL and optional method
     /// </summary>
     /// <param name="resource">Resource to use</param>
-    /// <param name="method">Method to use (defaults to Method.Get></param>
+    /// <param name="method">Method to use. Default is Method.Get.</param>
     public RestRequest(string? resource, Method method = Method.Get) : this() {
         Resource = resource ?? "";
-        Method   = method;
+        Method = method;
 
-        if (string.IsNullOrWhiteSpace(resource)) return;
+        if (string.IsNullOrWhiteSpace(resource)) {
+            Resource = "";
+            return;
+        }
 
         var queryStringStart = Resource.IndexOf('?');
 
-        if (queryStringStart < 0 || Resource.IndexOf('=') <= queryStringStart) return;
+        if (queryStringStart < 0 || Resource.IndexOf('=') <= queryStringStart) {
+            return;
+        }
 
-        var queryParams = ParseQuery(Resource.Substring(queryStringStart + 1));
+        var queryString = Resource.Substring(queryStringStart + 1);
         Resource = Resource.Substring(0, queryStringStart);
 
-        foreach (var param in queryParams) this.AddQueryParameter(param.Key, param.Value, false);
+        var queryParameters = Parsers.ParseQueryString(queryString, Encoding.UTF8);
 
-        return;
-
-        static IEnumerable<KeyValuePair<string, string?>> ParseQuery(string query)
-            => query.Split(new[] { '&' }, StringSplitOptions.RemoveEmptyEntries)
-                .Select(
-                    x => {
-                        var position = x.IndexOf('=');
-
-                        return position > 0
-                            ? new KeyValuePair<string, string?>(x.Substring(0, position), x.Substring(position + 1))
-                            : new KeyValuePair<string, string?>(x, null);
-                    }
-                );
+        foreach (var parameter in queryParameters) {
+            this.AddQueryParameter(parameter.Key, parameter.Value);
+        }
     }
 
     /// <summary>
@@ -84,12 +81,12 @@ public class RestRequest {
     /// Always send a multipart/form-data request - even when no Files are present.
     /// </summary>
     public bool AlwaysMultipartFormData { get; set; }
-    
+
     /// <summary>
     /// Always send a file as request content without multipart/form-data request - even when the request contains only one file parameter
     /// </summary>
     public bool AlwaysSingleFileAsContent { get; set; }
-    
+
     /// <summary>
     /// When set to true, parameter values in a multipart form data requests will be enclosed in
     /// quotation marks. Default is false. Enable it if the remote endpoint requires parameters
@@ -237,7 +234,7 @@ public class RestRequest {
             _advancedResponseHandler = value;
         }
     }
-    
+
     /// <summary>
     /// Request-level interceptors. Will be combined with client-level interceptors if set.
     /// </summary>
